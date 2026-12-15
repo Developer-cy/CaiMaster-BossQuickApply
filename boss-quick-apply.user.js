@@ -4514,24 +4514,32 @@ aiSettingsPanel.append(greetingsSetting);
       await this.delay(600);
       try {
         const candidates = Array.from(
-          document.querySelectorAll(
-            ".default-btn.cancel-btn, .dialog-container button, .greet-boss-dialog button, .dialog-wrap button"
-          )
-        );
-        const stay = candidates.find((b) => {
-          const t = (b.textContent || "").replace(/\s+/g, "");
-          return (
-            t === "留在此页" ||
-            t === "取消" ||
-            t === "稍后" ||
-            t === "关闭" ||
-            t === "知道了"
-          );
-        });
-        if (stay) {
-          await this.simulateClick(stay);
-          await this.delay(400);
-        }
+                    document.querySelectorAll(
+                        [
+                            // ① 新：完整路径（最精确，但 nth-of-type 随 DOM 变动容易失效）
+                            "body > div:nth-of-type(13) > div:nth-of-type(2) > div:nth-of-type(3) > a:nth-of-type(1)",
+
+                            // ② 新：稳定 class（命中 2 个，靠文本过滤区分）
+                            "a.zp-start-chat-greet-btn",
+
+                            // ③ 旧候选：保留兜底，防止其它弹窗/旧结构还在
+                            ".default-btn.cancel-btn",
+                            ".dialog-container button",
+                            ".dialog-container a",
+                            ".greet-boss-dialog button",
+                            ".greet-boss-dialog a",
+                            ".dialog-wrap button",
+                            ".dialog-wrap a",
+                        ].join(", ")
+                    )
+                );
+
+         const btn = candidates.find((b) => b.textContent.trim() === "留在此页");
+
+         if (btn) {
+             btn.click();
+             await this.delay(CONFIG.OPERATION_INTERVAL * 2);
+         }
       } catch (e) {}
     },
 
