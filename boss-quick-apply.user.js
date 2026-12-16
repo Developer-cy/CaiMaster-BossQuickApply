@@ -4089,19 +4089,61 @@ aiSettingsPanel.append(greetingsSetting);
       });
     },
 
-    /** 读取招聘者活跃状态 */
-    getRecruiterActiveTime() {
-      try {
-        const onlineTag = document.querySelector(".boss-online-tag");
-        if (onlineTag && onlineTag.textContent.trim() === "在线") return "在线";
-        const el =
-          document.querySelector(".boss-active-time") ||
-          document.querySelector(".job-detail-box .boss-active-time");
-        return (el && el.textContent.trim()) || "未知";
-      } catch (e) {
-        return "未知";
-      }
-    },
+    /** 读取招聘者活跃状态（异步，等待渲染） */
+        async getRecruiterActiveTime(timeout = 3000) {
+            const findOnce = () => {
+                // ① 稳定 class（不要限定 span）
+                let el = document.querySelector(".boss-online-tag");
+                if (el && el.getBoundingClientRect().width > 0) return el;
+
+                // ② 离线/非在线兜底
+                el = document.querySelector(".boss-active-time");
+                if (el && el.getBoundingClientRect().width > 0) return el;
+
+                // ③ 旧完整路径兜底（可能已失效，放 try）
+                try {
+                    el = document.querySelector(
+                        "#wrap > div:nth-of-type(2) > div:nth-of-type(3) > div > div > div:nth-of-type(2) > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(2) > h2 > span"
+                    );
+                    if (el && el.getBoundingClientRect().width > 0) return el;
+                } catch (_) {}
+
+                // ④ 文本兜底：找「在线」或「xx活跃」
+                const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                let node;
+                while ((node = walker.nextNode())) {
+                    const t = node.nodeValue.trim();
+                    if (
+                        t === "在线" ||
+                        /^(刚刚|今日|3日内|本周|本月|半年前)活跃$/.test(t)
+                    ) {
+                        let p = node.parentElement;
+                        while (p && p !== document.body) {
+                            const r = p.getBoundingClientRect();
+                            if (r.width > 0 && r.height > 0) {
+                                if (p.matches("[class*='online'], [class*='active'], [class*='status']")) return p;
+                            }
+                            p = p.parentElement;
+                        }
+                        return node.parentElement;
+                    }
+                }
+                return null;
+            };
+
+            const start = Date.now();
+            while (Date.now() - start < timeout) {
+                const el = findOnce();
+                if (el) {
+                    const text = el.textContent.replace(/\s+/g, "").trim();
+                    if (text) return text;
+                }
+                await new Promise((r) => setTimeout(r, 150));
+            }
+
+            console.warn("[海投助手] 未找到招聘者活跃状态元素（可能未渲染/非在线/结构变化）");
+            return "未知";
+        },
 
     /**
      * 找到详情区的沟通按钮。
@@ -4304,7 +4346,8 @@ aiSettingsPanel.append(greetingsSetting);
       }
 
       // 3) 招聘者活跃状态过滤
-      const activeTime = this.getRecruiterActiveTime();
+      const activeTime = await this.getRecruiterActiveTime();
+      this.log(`${label} ，招聘者状态：${activeTime}`);
       const filter = settings.recruiterActivityStatus || ["不限"];
       if (!filter.includes("不限") && !filter.includes(activeTime)) {
         state.stats.skipped++;
